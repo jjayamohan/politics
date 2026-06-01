@@ -1,0 +1,400 @@
+openapi: 3.1.0
+info:
+  title: Politicians API
+  version: "1.0.0"
+  description: |
+    REST API for the Politicians platform – Indian voter candidate discovery.
+    All protected endpoints require a Bearer JWT in the Authorization header.
+
+servers:
+  - url: http://localhost:4000/api
+    description: Local development
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    Candidate:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        party: { type: string }
+        constituency: { type: string }
+        state: { type: string }
+        district: { type: string }
+        total_wins: { type: integer }
+        win_margin: { type: integer }
+        profile_picture: { type: string, format: uri }
+        education: { type: string }
+        career: { type: string }
+        family: { type: string }
+        criminal_cases: { type: integer }
+        assets_cr: { type: number }
+        political_views: { type: string }
+        achievements: { type: string }
+        avg_rating: { type: number }
+        review_count: { type: integer }
+        sentiment_label: { type: string, enum: [positive, neutral, negative] }
+        sentiment_score: { type: number }
+        ranking_score: { type: number }
+
+    Review:
+      type: object
+      properties:
+        id: { type: integer }
+        rating: { type: integer, minimum: 1, maximum: 5 }
+        review_text: { type: string }
+        upvotes: { type: integer }
+        downvotes: { type: integer }
+        author_name: { type: string }
+        created_at: { type: string, format: date-time }
+
+    Article:
+      type: object
+      properties:
+        id: { type: integer }
+        url: { type: string, format: uri }
+        title: { type: string }
+        domain: { type: string }
+        status: { type: string, enum: [pending, approved, rejected] }
+        upvotes: { type: integer }
+        downvotes: { type: integer }
+        submitted_by: { type: string }
+        created_at: { type: string, format: date-time }
+
+    User:
+      type: object
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        name: { type: string }
+        role: { type: string, enum: [user, admin] }
+        reputation: { type: integer }
+
+    Pagination:
+      type: object
+      properties:
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        pages: { type: integer }
+
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+
+paths:
+  /candidates:
+    get:
+      summary: List / search candidates
+      parameters:
+        - { name: q,           in: query, schema: { type: string } }
+        - { name: state,       in: query, schema: { type: string } }
+        - { name: constituency,in: query, schema: { type: string } }
+        - { name: party,       in: query, schema: { type: string } }
+        - { name: wins_min,    in: query, schema: { type: integer } }
+        - { name: sort,        in: query, schema: { type: string, enum: [ranking,name,wins,rating] } }
+        - { name: page,        in: query, schema: { type: integer, default: 1 } }
+        - { name: limit,       in: query, schema: { type: integer, default: 20, maximum: 50 } }
+      responses:
+        "200":
+          description: Paginated list of candidates
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Candidate" } }
+                  pagination: { $ref: "#/components/schemas/Pagination" }
+    post:
+      summary: Create candidate (admin only)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Candidate"
+      responses:
+        "201": { description: Candidate created }
+        "403": { description: Forbidden }
+
+  /candidates/filters:
+    get:
+      summary: Get distinct states and parties for filter dropdowns
+      responses:
+        "200":
+          description: Lists of states and parties
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  states: { type: array, items: { type: string } }
+                  parties: { type: array, items: { type: string } }
+
+  /candidates/{id}:
+    get:
+      summary: Get candidate by ID
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Candidate detail }
+        "404": { description: Not found }
+    put:
+      summary: Update candidate (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Candidate" }
+      responses:
+        "200": { description: Updated candidate }
+
+  /candidates/{candidateId}/reviews:
+    get:
+      summary: Get reviews for a candidate
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: integer } }
+        - { name: sort,        in: query, schema: { type: string, enum: [recent, helpful] } }
+        - { name: page,        in: query, schema: { type: integer } }
+        - { name: limit,       in: query, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated reviews }
+    post:
+      summary: Submit a review
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rating]
+              properties:
+                rating: { type: integer, minimum: 1, maximum: 5 }
+                review_text: { type: string }
+      responses:
+        "201": { description: Review created }
+        "409": { description: Already reviewed }
+
+  /reviews/{id}/vote:
+    put:
+      summary: Upvote or downvote a review
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote: { type: string, enum: [up, down] }
+      responses:
+        "200": { description: Updated vote counts }
+
+  /reviews/{id}/flag:
+    post:
+      summary: Flag a review as inappropriate
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason: { type: string }
+      responses:
+        "200": { description: Flagged }
+
+  /reviews/{id}:
+    delete:
+      summary: Delete a review (owner or admin)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Deleted }
+
+  /candidates/{candidateId}/articles:
+    get:
+      summary: Get articles for a candidate
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: integer } }
+        - { name: status,      in: query, schema: { type: string, enum: [approved, pending, rejected, all] } }
+        - { name: page,        in: query, schema: { type: integer } }
+      responses:
+        "200": { description: Paginated articles }
+    post:
+      summary: Submit an article URL
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: candidateId, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string, format: uri }
+      responses:
+        "201": { description: Article submitted }
+        "422": { description: Untrusted domain }
+
+  /articles/{id}/vote:
+    put:
+      summary: Upvote or downvote an article
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [vote]
+              properties:
+                vote: { type: string, enum: [up, down] }
+      responses:
+        "200": { description: Vote recorded }
+
+  /auth/register:
+    post:
+      summary: Register a new user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                name: { type: string }
+      responses:
+        "201": { description: User registered with JWT }
+        "409": { description: Email already registered }
+
+  /auth/login:
+    post:
+      summary: Login with email and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200": { description: JWT + user object }
+        "401": { description: Invalid credentials }
+
+  /auth/me:
+    get:
+      summary: Get current user profile
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: User profile }
+
+  /auth/google:
+    post:
+      summary: Exchange Google ID token for app JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id_token]
+              properties:
+                id_token: { type: string }
+      responses:
+        "200": { description: JWT + user }
+
+  /admin/stats:
+    get:
+      summary: Get platform statistics (admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Stats object }
+
+  /admin/flagged:
+    get:
+      summary: Get flagged reviews and pending articles (admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: Flagged content }
+
+  /admin/articles/{id}/approve:
+    post:
+      summary: Approve a pending article (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Approved }
+
+  /admin/articles/{id}/reject:
+    post:
+      summary: Reject a pending article (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Rejected }
+
+  /admin/reviews/{id}:
+    delete:
+      summary: Delete any review (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Deleted }
+
+  /admin/sentiment/refresh/{id}:
+    post:
+      summary: Manually trigger sentiment refresh for a candidate (admin only)
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Sentiment result }
+
+  /admin/users:
+    get:
+      summary: List users (admin only)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "200": { description: User list }
+
+  /admin/users/{id}/make-admin:
+    post:
+      summary: Promote a user to admin role
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: Updated user }

@@ -14,6 +14,7 @@
   - Search by **location** (state, district, constituency – starting with India).  
   - Filter by **political party**.  
   - Filter by **historical wins** (e.g., number of times won, consecutive wins).  
+  - Filter by Election year
 
 - **Candidate Profile Page** (for each politician)  
   - Name, Party, Current Win Margin, Constituency won.  
